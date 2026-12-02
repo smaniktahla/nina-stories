@@ -93,7 +93,10 @@
   </div>
 
   <div id="story-view" style="display:none; margin-top:24px;">
-    <h2 id="story-title"></h2>
+    <div style="display:flex; justify-content:space-between; align-items:start; gap:10px;">
+      <h2 id="story-title" style="margin:0;"></h2>
+      <button id="restart-btn" class="secondary" type="button">Start over</button>
+    </div>
     <div id="state-summary" class="meta"></div>
 
     <div id="draft-section" style="margin-top:20px;"></div>
@@ -147,6 +150,26 @@ document.getElementById('story-select').onchange = async (e) => {
 
 document.getElementById('new-story-btn').onclick = () => {
   document.getElementById('new-story-form').style.display = 'block';
+};
+
+document.getElementById('restart-btn').onclick = async () => {
+  const ok = confirm(
+    'Start this story over from the beginning?\n\n' +
+    'This deletes all drafted and published chapters and their images, and resets ' +
+    'the characters back to what you originally entered. The title and all your ' +
+    'seed ideas (setting, timeline, plot devices, etc.) stay exactly as they are.'
+  );
+  if (!ok) return;
+  const btn = document.getElementById('restart-btn');
+  btn.disabled = true;
+  try {
+    await api(`/api/stories/${currentStoryId}/restart`, {method: 'POST'});
+    await loadStory(currentStoryId);
+  } catch (e) {
+    alert('Could not restart: ' + e.message);
+  } finally {
+    btn.disabled = false;
+  }
 };
 
 document.getElementById('create-story-btn').onclick = async () => {

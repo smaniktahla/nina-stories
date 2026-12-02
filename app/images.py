@@ -1,4 +1,5 @@
 import base64
+import shutil
 from pathlib import Path
 
 import httpx
@@ -10,6 +11,12 @@ IMAGES_DIR = Path(__file__).resolve().parent.parent / "data" / "images"
 
 class ImageError(RuntimeError):
     pass
+
+
+def delete_story_images(story_id: int):
+    story_dir = IMAGES_DIR / str(story_id)
+    if story_dir.exists():
+        shutil.rmtree(story_dir)
 
 
 def _build_prompt(image_prompt: str, style_and_tone: str) -> str:

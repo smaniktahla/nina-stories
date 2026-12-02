@@ -7,7 +7,7 @@ from pydantic import BaseModel
 
 from app import store
 from app.config import config
-from app.images import IMAGES_DIR, ImageError, generate_chapter_image
+from app.images import IMAGES_DIR, ImageError, delete_story_images, generate_chapter_image
 from app.llm import LLMError, generate_chapter_json
 from app.prompts import build_chapter_prompt
 
@@ -17,6 +17,18 @@ IMAGES_DIR.mkdir(parents=True, exist_ok=True)
 app = FastAPI(title="Nina Stories")
 app.mount("/static", StaticFiles(directory=WEB_DIR / "static"), name="static")
 app.mount("/images", StaticFiles(directory=IMAGES_DIR), name="images")
+
+
+def _get_previous_chapter_context(story_id: int, number: int) -> tuple[str | None, str | None]:
+    """For chapter `number` being generated/revised: the prior published chapter's
+    choice (if any) and its actual narration text, so the model continues the exact
+    scene instead of working from an abstract state summary alone."""
+    if number <= 1:
+        return None, None
+    prev = store.get_latest_published_chapter(story_id)
+    if prev is None:
+        return None, None
+    return prev["choice_made"], prev["narration"]
 
 
 @app.on_event("startup")
@@ -75,6 +87,16 @@ def get_story(story_id: int):
     return story
 
 
+@app.post("/api/stories/{story_id}/restart")
+def restart_story(story_id: int):
+    try:
+        store.restart_story(story_id)
+    except ValueError as e:
+        raise HTTPException(404, str(e)) from e
+    delete_story_images(story_id)
+    return store.get_story(story_id)
+
+
 # --------------------------------------------------- draft chapter (parent) --
 
 class GenerateDraftRequest(BaseModel):
@@ -90,12 +112,9 @@ async def generate_draft(story_id: int, req: GenerateDraftRequest):
         raise HTTPException(409, "A draft is already pending review; revise or publish it first")
 
     number = store.next_chapter_number(story_id)
-    previous_choice = None
-    if number > 1:
-        prev = store.get_latest_published_chapter(story_id)
-        previous_choice = prev["choice_made"] if prev else None
+    previous_choice, previous_narration = _get_previous_chapter_context(story_id, number)
 
-    messages = build_chapter_prompt(story, req.direction_notes, previous_choice)
+    messages = build_chapter_prompt(story, req.direction_notes, previous_choice, previous_narration)
     result = await _run_generation(messages)
     image_path = await _try_generate_image(story, story_id, number, result["image_prompt"])
 
@@ -120,13 +139,10 @@ async def revise_draft(story_id: int, req: ReviseDraftRequest):
     if draft is None:
         raise HTTPException(404, "No draft pending for this story")
 
-    previous_choice = None
-    if draft["number"] > 1:
-        prev = store.get_latest_published_chapter(story_id)
-        previous_choice = prev["choice_made"] if prev else None
+    previous_choice, previous_narration = _get_previous_chapter_context(story_id, draft["number"])
 
     messages = build_chapter_prompt(
-        story, draft["direction_notes"], previous_choice,
+        story, draft["direction_notes"], previous_choice, previous_narration,
         revision_feedback=req.feedback, previous_draft_narration=draft["narration"],
     )
     result = await _run_generation(messages)
