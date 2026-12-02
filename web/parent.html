@@ -44,6 +44,13 @@
     <label style="margin-top:10px; display:block;">Style and tone</label>
     <textarea id="f-tone" rows="2" placeholder="Gentle, whimsical, short sentences, a little wonder in every chapter"></textarea>
 
+    <label style="margin-top:10px; display:block;">Chapter length</label>
+    <select id="f-length">
+      <option value="short">Short (~300 words, picture-book page)</option>
+      <option value="medium" selected>Medium (~600-900 words, early-reader chapter)</option>
+      <option value="long">Long (~1200-1800 words, middle-grade chapter)</option>
+    </select>
+
     <button id="create-story-btn" type="button">Create story &amp; draft Chapter 1</button>
   </div>
 
@@ -123,6 +130,7 @@ document.getElementById('create-story-btn').onclick = async () => {
         plot_twists: document.getElementById('f-twists').value.trim(),
         thematic_elements: document.getElementById('f-themes').value.trim(),
         style_and_tone: document.getElementById('f-tone').value.trim(),
+        chapter_length: document.getElementById('f-length').value,
       }),
     });
     await api(`/api/stories/${story.id}/draft`, {method: 'POST', body: JSON.stringify({direction_notes: ''})});

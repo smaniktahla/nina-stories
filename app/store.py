@@ -17,6 +17,7 @@ CREATE TABLE IF NOT EXISTS stories (
     plot_twists TEXT NOT NULL DEFAULT '',
     thematic_elements TEXT NOT NULL DEFAULT '',
     style_and_tone TEXT NOT NULL DEFAULT '',
+    chapter_length TEXT NOT NULL DEFAULT 'medium',  -- 'short' | 'medium' | 'long'
     characters TEXT NOT NULL DEFAULT '[]',
     world_facts TEXT NOT NULL DEFAULT '[]',
     open_threads TEXT NOT NULL DEFAULT '[]'
@@ -75,17 +76,19 @@ def create_story(
     plot_twists: str,
     thematic_elements: str,
     style_and_tone: str,
+    chapter_length: str,
     characters: list,
 ) -> int:
     with connect() as conn:
         cur = conn.execute(
             """INSERT INTO stories
                (title, created_at, setting, timeline, starter_ideas, plot_devices,
-                plot_twists, thematic_elements, style_and_tone, characters)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                plot_twists, thematic_elements, style_and_tone, chapter_length, characters)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
             (
                 title, now(), setting, timeline, starter_ideas, plot_devices,
-                plot_twists, thematic_elements, style_and_tone, json.dumps(characters),
+                plot_twists, thematic_elements, style_and_tone, chapter_length,
+                json.dumps(characters),
             ),
         )
         return cur.lastrowid
@@ -125,6 +128,7 @@ def _story_row_to_dict(row: sqlite3.Row) -> dict:
         "plot_twists": row["plot_twists"],
         "thematic_elements": row["thematic_elements"],
         "style_and_tone": row["style_and_tone"],
+        "chapter_length": row["chapter_length"],
         "characters": json.loads(row["characters"]),
         "world_facts": json.loads(row["world_facts"]),
         "open_threads": json.loads(row["open_threads"]),

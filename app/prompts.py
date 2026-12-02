@@ -17,10 +17,9 @@ chapter 1.
 - Plot devices and plot twists are material the PARENT wants available to draw on across \
 the story — use them where they fit naturally, don't force all of them into one chapter, \
 and don't telegraph a twist before it's time.
-- Each chapter should be a self-contained scene of a few paragraphs that ends at a \
-natural decision point. Keep the narration to roughly 150-250 words — a short,
-read-aloud-in-one-sitting picture-book chapter, not a long one. Spend minimal effort
-on internal reasoning so most of your output budget goes to the actual chapter.
+- Each chapter should be a self-contained scene that ends at a natural decision point.
+Spend minimal effort on internal reasoning so most of your output budget goes to the
+actual chapter.
 - End every chapter with 2-3 concrete choice points for the child, plus always an \
 implicit option to just discuss or ask questions instead of choosing (don't list this \
 as a 4th option, the app offers it separately).
@@ -43,6 +42,14 @@ just what a viewer would see in a storybook illustration.
 characters/world_facts/open_threads should be the FULL updated lists (not just new \
 additions), since they replace what was stored before.
 """
+
+
+CHAPTER_LENGTH_GUIDANCE = {
+    "short": "roughly 250-400 words (a short picture-book-style chapter)",
+    "medium": "roughly 600-900 words (a typical early-reader chapter, like a Magic "
+              "Tree House chapter)",
+    "long": "roughly 1200-1800 words (a longer middle-grade-style chapter)",
+}
 
 
 def _seed_block(story: dict) -> str:
@@ -76,8 +83,12 @@ def build_chapter_prompt(
         "world_facts": story["world_facts"],
         "open_threads": story["open_threads"],
     }
+    length_guidance = CHAPTER_LENGTH_GUIDANCE.get(
+        story.get("chapter_length", "medium"), CHAPTER_LENGTH_GUIDANCE["medium"]
+    )
     user_parts = [
         f"Story title: {story['title']}",
+        f"Target chapter length: {length_guidance}.",
         _seed_block(story),
         f"Current story state (characters, world facts, open threads):\n{json.dumps(state_summary, indent=2)}",
     ]
