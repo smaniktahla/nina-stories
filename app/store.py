@@ -35,6 +35,7 @@ CREATE TABLE IF NOT EXISTS chapters (
     direction_notes TEXT NOT NULL DEFAULT '',
     narration TEXT NOT NULL,
     image_path TEXT,
+    image_passage TEXT,  -- the text last used to generate image_path, for one-click retry
     choice_points TEXT NOT NULL DEFAULT '[]',
     choice_made TEXT,
     proposed_characters TEXT NOT NULL DEFAULT '[]',
@@ -90,6 +91,7 @@ EXPECTED_COLUMNS = {
         ("direction_notes", "TEXT NOT NULL DEFAULT ''"),
         ("narration", "TEXT NOT NULL DEFAULT ''"),
         ("image_path", "TEXT"),
+        ("image_passage", "TEXT"),
         ("choice_points", "TEXT NOT NULL DEFAULT '[]'"),
         ("choice_made", "TEXT"),
         ("proposed_characters", "TEXT NOT NULL DEFAULT '[]'"),
@@ -282,18 +284,19 @@ def create_draft_chapter(
     proposed_characters: list,
     proposed_world_facts: list,
     proposed_open_threads: list,
+    image_passage: str | None = None,
 ) -> int:
     ts = now()
     with connect() as conn:
         cur = conn.execute(
             """INSERT INTO chapters
                (story_id, number, status, created_at, updated_at, direction_notes,
-                narration, image_path, choice_points, proposed_characters,
+                narration, image_path, image_passage, choice_points, proposed_characters,
                 proposed_world_facts, proposed_open_threads)
-               VALUES (?, ?, 'draft', ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+               VALUES (?, ?, 'draft', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
             (
                 story_id, number, ts, ts, direction_notes, narration, image_path,
-                json.dumps(choice_points), json.dumps(proposed_characters),
+                image_passage, json.dumps(choice_points), json.dumps(proposed_characters),
                 json.dumps(proposed_world_facts), json.dumps(proposed_open_threads),
             ),
         )
@@ -310,18 +313,20 @@ def revise_draft_chapter(
     proposed_characters: list,
     proposed_world_facts: list,
     proposed_open_threads: list,
+    image_passage: str | None = None,
 ):
     with connect() as conn:
         conn.execute(
             """UPDATE chapters SET
                  updated_at = ?, direction_notes = ?, narration = ?, image_path = ?,
-                 choice_points = ?, proposed_characters = ?, proposed_world_facts = ?,
-                 proposed_open_threads = ?
+                 image_passage = ?, choice_points = ?, proposed_characters = ?,
+                 proposed_world_facts = ?, proposed_open_threads = ?
                WHERE story_id = ? AND number = ? AND status = 'draft'""",
             (
-                now(), direction_notes, narration, image_path, json.dumps(choice_points),
-                json.dumps(proposed_characters), json.dumps(proposed_world_facts),
-                json.dumps(proposed_open_threads), story_id, number,
+                now(), direction_notes, narration, image_path, image_passage,
+                json.dumps(choice_points), json.dumps(proposed_characters),
+                json.dumps(proposed_world_facts), json.dumps(proposed_open_threads),
+                story_id, number,
             ),
         )
 
@@ -353,11 +358,12 @@ def set_chapter_choice(story_id: int, number: int, choice_made: str):
         )
 
 
-def set_chapter_image_path(story_id: int, number: int, image_path: str | None):
+def set_chapter_image(story_id: int, number: int, image_path: str | None, image_passage: str):
     with connect() as conn:
         conn.execute(
-            "UPDATE chapters SET image_path = ?, updated_at = ? WHERE story_id = ? AND number = ?",
-            (image_path, now(), story_id, number),
+            "UPDATE chapters SET image_path = ?, image_passage = ?, updated_at = ? "
+            "WHERE story_id = ? AND number = ?",
+            (image_path, image_passage, now(), story_id, number),
         )
 
 
@@ -400,6 +406,7 @@ def _chapter_row_to_dict(row: sqlite3.Row) -> dict:
         "direction_notes": row["direction_notes"],
         "narration": row["narration"],
         "image_path": row["image_path"],
+        "image_passage": row["image_passage"],
         "choice_points": json.loads(row["choice_points"]),
         "choice_made": row["choice_made"],
         "proposed_characters": json.loads(row["proposed_characters"]),

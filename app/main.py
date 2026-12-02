@@ -126,6 +126,7 @@ async def generate_draft(story_id: int, req: GenerateDraftRequest):
         story_id, number, req.direction_notes,
         result["narration"], image_path, result["choice_points"],
         result["characters"], result["world_facts"], result["open_threads"],
+        image_passage=result["image_prompt"],
     )
     return store.get_chapter(story_id, number)
 
@@ -156,6 +157,7 @@ async def revise_draft(story_id: int, req: ReviseDraftRequest):
         story_id, draft["number"], draft["direction_notes"],
         result["narration"], image_path, result["choice_points"],
         result["characters"], result["world_facts"], result["open_threads"],
+        image_passage=result["image_prompt"],
     )
     return store.get_chapter(story_id, draft["number"])
 
@@ -170,30 +172,32 @@ def publish_draft(story_id: int):
 
 
 class RegenerateImageRequest(BaseModel):
-    passage: str
+    passage: str | None = None  # omit to retry with the chapter's last-used passage
 
 
-@app.post("/api/stories/{story_id}/draft/image")
-async def regenerate_draft_image(story_id: int, req: RegenerateImageRequest):
+@app.post("/api/stories/{story_id}/chapters/{number}/image")
+async def regenerate_chapter_image(story_id: int, number: int, req: RegenerateImageRequest):
     story = store.get_story(story_id)
     if story is None:
         raise HTTPException(404, "Story not found")
-    draft = store.get_draft_chapter(story_id)
-    if draft is None:
-        raise HTTPException(404, "No draft pending for this story")
-    if not req.passage.strip():
-        raise HTTPException(400, "No passage selected")
+    chapter = store.get_chapter(story_id, number)
+    if chapter is None:
+        raise HTTPException(404, "Chapter not found")
 
-    image_prompt = build_passage_image_prompt(req.passage, story["characters"])
+    passage = (req.passage or "").strip() or (chapter.get("image_passage") or "").strip()
+    if not passage:
+        raise HTTPException(400, "No passage selected and no previous image to retry")
+
+    image_prompt = build_passage_image_prompt(passage, story["characters"])
     try:
         image_path = await generate_chapter_image(
-            story_id, draft["number"], image_prompt, story.get("style_and_tone", "")
+            story_id, number, image_prompt, story.get("style_and_tone", "")
         )
     except ImageError as e:
         raise HTTPException(502, f"Image generation failed: {e}") from e
 
-    store.set_chapter_image_path(story_id, draft["number"], image_path)
-    return store.get_chapter(story_id, draft["number"])
+    store.set_chapter_image(story_id, number, image_path, passage)
+    return store.get_chapter(story_id, number)
 
 
 @app.post("/api/stories/{story_id}/chapters/{number}/reopen")

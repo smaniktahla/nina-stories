@@ -276,16 +276,27 @@ async function loadStory(id) {
     const body = document.createElement('div');
     body.style.display = 'none';
     body.style.margin = '0 0 10px';
+    const renderChapterBody = async () => {
+      const full = await api(`/api/stories/${currentStoryId}/chapters/${ch.number}`);
+      body.innerHTML = `
+        ${full.image_path ? `<img src="${full.image_path}?t=${full.updated_at}" style="width:100%; border-radius:12px; margin:10px 0;">` : ''}
+        <div class="chapter" id="archive-narration-${ch.number}">${full.narration}</div>
+        <button type="button" class="secondary" id="archive-select-btn-${ch.number}">Generate image from selected text</button>
+        <button type="button" class="secondary" id="archive-retry-btn-${ch.number}" ${full.image_passage ? '' : 'disabled'}>Regenerate image</button>
+        <div class="meta">Chosen: ${full.choice_made || '(no choice recorded)'}</div>
+      `;
+      wireImageButtons(
+        currentStoryId, ch.number,
+        document.getElementById(`archive-select-btn-${ch.number}`),
+        document.getElementById(`archive-retry-btn-${ch.number}`),
+        renderChapterBody,
+      );
+    };
     a.onclick = async (e) => {
       e.preventDefault();
       if (body.style.display === 'none') {
         if (!body.dataset.loaded) {
-          const full = await api(`/api/stories/${currentStoryId}/chapters/${ch.number}`);
-          body.innerHTML = `
-            ${full.image_path ? `<img src="${full.image_path}" style="width:100%; border-radius:12px; margin:10px 0;">` : ''}
-            <div class="chapter">${full.narration}</div>
-            <div class="meta">Chosen: ${full.choice_made || '(no choice recorded)'}</div>
-          `;
+          await renderChapterBody();
           body.dataset.loaded = '1';
         }
         body.style.display = 'block';
@@ -318,6 +329,37 @@ async function loadStory(id) {
   }
 }
 
+function wireImageButtons(storyId, number, selectBtn, retryBtn, onDone) {
+  const run = async (btn, passage, idleLabel) => {
+    const prevLabel = btn.textContent;
+    btn.disabled = true;
+    btn.textContent = 'Generating image...';
+    try {
+      await api(`/api/stories/${storyId}/chapters/${number}/image`, {
+        method: 'POST', body: JSON.stringify({passage: passage || null}),
+      });
+      await onDone();
+    } catch (e) {
+      alert('Image generation failed: ' + e.message);
+      btn.disabled = false;
+      btn.textContent = idleLabel !== undefined ? idleLabel : prevLabel;
+    }
+  };
+  if (selectBtn) {
+    selectBtn.onclick = () => {
+      const passage = (window.getSelection().toString() || '').trim();
+      if (!passage) {
+        alert('Select some text in the chapter above first (click and drag over a sentence or two).');
+        return;
+      }
+      run(selectBtn, passage, 'Generate image from selected text');
+    };
+  }
+  if (retryBtn) {
+    retryBtn.onclick = () => run(retryBtn, null, 'Regenerate image');
+  }
+}
+
 function renderDraftSection(story) {
   const el = document.getElementById('draft-section');
   if (story.draft) {
@@ -327,34 +369,20 @@ function renderDraftSection(story) {
       ${d.image_path ? `<img src="${d.image_path}?t=${d.updated_at}" style="width:100%; border-radius:12px; margin-bottom:10px;">` : ''}
       <div class="chapter" id="draft-narration">${d.narration}</div>
       <div class="meta">Select a sentence or two above that shows the moment you want illustrated, then:</div>
-      <button id="regen-image-btn" type="button" class="secondary">Generate image from selected text</button>
+      <button id="regen-image-select-btn" type="button" class="secondary">Generate image from selected text</button>
+      <button id="regen-image-retry-btn" type="button" class="secondary" ${d.image_passage ? '' : 'disabled'}>Regenerate image</button>
       <div class="meta">Choices offered: ${d.choice_points.map(c => c.label).join(' / ')}</div>
       <label style="margin-top:14px; display:block;">Feedback (to revise this draft)</label>
       <textarea id="revise-text" rows="2" placeholder="Make it a bit shorter, and have the owl be friendlier..."></textarea>
       <button id="revise-btn" type="button">Revise draft</button>
       <button id="publish-btn" type="button">Approve &amp; publish for the kids</button>
     `;
-    document.getElementById('regen-image-btn').onclick = async () => {
-      const passage = (window.getSelection().toString() || '').trim();
-      if (!passage) {
-        alert('Select some text in the chapter above first (click and drag over a sentence or two).');
-        return;
-      }
-      const btn = document.getElementById('regen-image-btn');
-      btn.disabled = true;
-      btn.textContent = 'Generating image...';
-      try {
-        await api(`/api/stories/${currentStoryId}/draft/image`, {
-          method: 'POST', body: JSON.stringify({passage}),
-        });
-        await loadStory(currentStoryId);
-      } catch (e) {
-        alert('Image generation failed: ' + e.message);
-      } finally {
-        btn.disabled = false;
-        btn.textContent = 'Generate image from selected text';
-      }
-    };
+    wireImageButtons(
+      currentStoryId, d.number,
+      document.getElementById('regen-image-select-btn'),
+      document.getElementById('regen-image-retry-btn'),
+      () => loadStory(currentStoryId),
+    );
     document.getElementById('revise-btn').onclick = async () => {
       const feedback = document.getElementById('revise-text').value.trim();
       if (!feedback) return;
