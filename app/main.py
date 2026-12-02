@@ -9,7 +9,7 @@ from app import store
 from app.config import config
 from app.images import IMAGES_DIR, ImageError, delete_story_images, generate_chapter_image
 from app.llm import LLMError, generate_chapter_json
-from app.prompts import build_chapter_prompt
+from app.prompts import build_chapter_prompt, build_passage_image_prompt
 
 WEB_DIR = Path(__file__).resolve().parent.parent / "web"
 IMAGES_DIR.mkdir(parents=True, exist_ok=True)
@@ -166,6 +166,33 @@ def publish_draft(story_id: int):
     if draft is None:
         raise HTTPException(404, "No draft pending for this story")
     store.publish_chapter(story_id, draft["number"])
+    return store.get_chapter(story_id, draft["number"])
+
+
+class RegenerateImageRequest(BaseModel):
+    passage: str
+
+
+@app.post("/api/stories/{story_id}/draft/image")
+async def regenerate_draft_image(story_id: int, req: RegenerateImageRequest):
+    story = store.get_story(story_id)
+    if story is None:
+        raise HTTPException(404, "Story not found")
+    draft = store.get_draft_chapter(story_id)
+    if draft is None:
+        raise HTTPException(404, "No draft pending for this story")
+    if not req.passage.strip():
+        raise HTTPException(400, "No passage selected")
+
+    image_prompt = build_passage_image_prompt(req.passage, story["characters"])
+    try:
+        image_path = await generate_chapter_image(
+            story_id, draft["number"], image_prompt, story.get("style_and_tone", "")
+        )
+    except ImageError as e:
+        raise HTTPException(502, f"Image generation failed: {e}") from e
+
+    store.set_chapter_image_path(story_id, draft["number"], image_path)
     return store.get_chapter(story_id, draft["number"])
 
 
