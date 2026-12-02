@@ -9,13 +9,17 @@ llm:
   api_key: "not-needed"
 
 image:
-  # Set true once IMAGE_API_KEY is set in the environment. Each chapter gets one
-  # generated illustration matching its scene.
+  # Set true once credentials are in the environment (see below). Each chapter gets
+  # one generated illustration matching its scene.
   enabled: false
-  # "gemini" = Gemini 2.5 Flash Image ("nano banana"), has a free tier - get a key at
-  # https://aistudio.google.com/apikey and set IMAGE_API_KEY. "openai" = any
-  # OpenAI-compatible images/generations endpoint instead.
-  provider: "gemini"
+  # "cloudflare" (default) = Workers AI flux-1-schnell, generous free tier
+  # (~200+ images/day). Needs CLOUDFLARE_ACCOUNT_ID and IMAGE_API_KEY (a Workers AI
+  # API token) in the environment - https://dash.cloudflare.com/profile/api-tokens.
+  # "gemini" = Gemini 2.5 Flash Image ("nano banana"); in practice the free tier may
+  # be 0 quota depending on the Google Cloud project - check aistudio.google.com's
+  # rate-limits page for your project before relying on it. Needs IMAGE_API_KEY.
+  # "openai" = any OpenAI-compatible images/generations endpoint. Needs IMAGE_API_KEY.
+  provider: "cloudflare"
   # base_url/model default per-provider (see app/config.py) if left unset here.
   size: "1024x1024"
 

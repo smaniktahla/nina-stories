@@ -27,7 +27,9 @@ async def generate_chapter_image(story_id: int, chapter_number: int, image_promp
 
     prompt = _build_prompt(image_prompt, style_and_tone)
 
-    if config.image.provider == "gemini":
+    if config.image.provider == "cloudflare":
+        img_bytes = await _generate_cloudflare(prompt)
+    elif config.image.provider == "gemini":
         img_bytes = await _generate_gemini(prompt)
     else:
         img_bytes = await _generate_openai(prompt)
@@ -39,12 +41,33 @@ async def generate_chapter_image(story_id: int, chapter_number: int, image_promp
     return f"/images/{story_id}/{chapter_number}.png"
 
 
+async def _generate_cloudflare(prompt: str) -> bytes:
+    url = f"{config.image.base_url.rstrip('/')}/accounts/{config.image.account_id}/ai/run/{config.image.model}"
+    headers = {
+        "Authorization": f"Bearer {config.image.api_key}",
+        "Content-Type": "application/json",
+    }
+    payload = {"prompt": prompt, "steps": 4}
+    async with httpx.AsyncClient(timeout=120) as client:
+        resp = await client.post(url, headers=headers, json=payload)
+        if resp.status_code >= 400:
+            raise ImageError(f"Cloudflare Workers AI error {resp.status_code}: {resp.text[:500]}")
+        data = resp.json()
+
+    # Cloudflare's v4 API wraps results in {"result": {...}, "success": true, ...}.
+    result = data.get("result", data)
+    b64 = result.get("image")
+    if not b64:
+        raise ImageError(f"No image field in Cloudflare response: {data}")
+    return base64.b64decode(b64)
+
+
 async def _generate_gemini(prompt: str) -> bytes:
     url = f"{config.image.base_url.rstrip('/')}/models/{config.image.model}:generateContent"
-    params = {"key": config.image.api_key}
     payload = {"contents": [{"parts": [{"text": prompt}]}]}
+    headers = {"x-goog-api-key": config.image.api_key}
     async with httpx.AsyncClient(timeout=120) as client:
-        resp = await client.post(url, params=params, json=payload)
+        resp = await client.post(url, headers=headers, json=payload)
         if resp.status_code >= 400:
             raise ImageError(f"Gemini image API error {resp.status_code}: {resp.text[:500]}")
         data = resp.json()

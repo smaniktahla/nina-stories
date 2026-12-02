@@ -17,12 +17,13 @@ Every draft is generated with the full running story state (characters, world fa
 open plot threads) as context, so the story keeps continuity night after night. A
 rejected or revised draft never touches that state — only publishing does.
 
-Each chapter also gets one generated illustration of its key scene, via Gemini 2.5
-Flash Image ("nano banana" — has a free tier) by default, or any OpenAI-compatible
-images endpoint. Disabled until you set `image.enabled: true` in `config.yaml` and put
-a key in the `IMAGE_API_KEY` environment variable (never commit it to a file). If image
-generation fails, the chapter draft/publish still goes through without an image rather
-than blocking.
+Each chapter also gets one generated illustration of its key scene, via Cloudflare
+Workers AI (flux-1-schnell, generous free tier) by default, Gemini 2.5 Flash Image
+("nano banana") or any OpenAI-compatible images endpoint as alternatives. Disabled
+until you set `image.enabled: true` in `config.yaml` and put credentials in the
+environment — `CLOUDFLARE_ACCOUNT_ID` + `IMAGE_API_KEY` for the default provider —
+never commit them to a file. If image generation fails, the chapter draft/publish
+still goes through without an image rather than blocking.
 
 ## Status
 
