@@ -18,7 +18,9 @@ chapter 1.
 the story — use them where they fit naturally, don't force all of them into one chapter, \
 and don't telegraph a twist before it's time.
 - Each chapter should be a self-contained scene of a few paragraphs that ends at a \
-natural decision point.
+natural decision point. Keep the narration to roughly 150-250 words — a short,
+read-aloud-in-one-sitting picture-book chapter, not a long one. Spend minimal effort
+on internal reasoning so most of your output budget goes to the actual chapter.
 - End every chapter with 2-3 concrete choice points for the child, plus always an \
 implicit option to just discuss or ask questions instead of choosing (don't list this \
 as a 4th option, the app offers it separately).
