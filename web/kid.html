@@ -112,6 +112,13 @@ async function showChapter(storyId, number, totalChapters) {
   choicesBox.innerHTML = '';
   const isLatest = number === totalChapters;
   if (isLatest) {
+    if (ch.choice_made) {
+      const saved = document.createElement('div');
+      saved.className = 'meta';
+      saved.style.marginBottom = '10px';
+      saved.textContent = `✓ Saved: "${ch.choice_made}" — come back tomorrow for the next chapter!`;
+      choicesBox.appendChild(saved);
+    }
     for (const choice of ch.choice_points) {
       const btn = document.createElement('button');
       btn.className = 'choice-btn' + (ch.choice_made === choice.label ? ' selected' : '');
