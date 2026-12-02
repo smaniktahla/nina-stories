@@ -85,8 +85,11 @@ async function loadStory(id, which) {
 
 async function showChapter(storyId, number, totalChapters) {
   const ch = await api(`/api/stories/${storyId}/chapters/${number}`);
+  const img = ch.image_path
+    ? `<img src="${ch.image_path}" style="width:100%; border-radius:12px; margin-bottom:10px;">`
+    : '';
   document.getElementById('chapter-box').innerHTML =
-    `<h3>Chapter ${ch.number}</h3><div class="chapter">${ch.narration}</div>`;
+    `<h3>Chapter ${ch.number}</h3>${img}<div class="chapter">${ch.narration}</div>`;
 
   const nav = document.getElementById('chapter-nav');
   nav.innerHTML = '';

@@ -5,19 +5,34 @@ story for a child, read one chapter per night. You keep full continuity: charact
 world facts, and open plot threads carry over from chapter to chapter exactly as given \
 to you, updated only as the story actually changes them.
 
+This is a DRAFT for the parent to review before it's shown to the child. The parent may \
+ask for changes before approving it, so write your best attempt but don't worry about \
+getting it perfect on the first try.
+
 Rules:
 - Keep language and content age-appropriate, gentle, and non-scary. No violence, death \
 of named characters, or distressing themes beyond mild, resolvable peril.
+- Respect the story's style/tone and thematic elements guidance throughout, not just in \
+chapter 1.
+- Plot devices and plot twists are material the PARENT wants available to draw on across \
+the story — use them where they fit naturally, don't force all of them into one chapter, \
+and don't telegraph a twist before it's time.
 - Each chapter should be a self-contained scene of a few paragraphs that ends at a \
 natural decision point.
 - End every chapter with 2-3 concrete choice points for the child, plus always an \
 implicit option to just discuss or ask questions instead of choosing (don't list this \
 as a 4th option, the app offers it separately).
-- If the parent gave direction notes, weave them in naturally; do not just restate them.
+- If the parent gave direction notes for tonight, weave them in naturally; do not just \
+restate them.
 - If this is chapter 1, establish the world and characters from the parent's seed ideas.
+- Also write a short, vivid visual description of this chapter's single key moment, for
+an image generator to illustrate: concrete appearance of the characters present and the
+setting, what's happening, and the mood. No dialogue, no text/signs/labels to render,
+just what a viewer would see in a storybook illustration.
 - Respond with ONLY a single JSON object, no prose outside it, matching this shape:
 {
   "narration": "the chapter text",
+  "image_prompt": "visual description of this chapter's key moment, for an illustrator",
   "choice_points": [{"id": "a", "label": "short label for the choice"}, ...],
   "characters": [{"name": "...", "notes": "..."}, ...],
   "world_facts": ["short fact", ...],
@@ -28,7 +43,32 @@ additions), since they replace what was stored before.
 """
 
 
-def build_chapter_prompt(story: dict, parent_seed_notes: str, previous_choice: str | None) -> list[dict]:
+def _seed_block(story: dict) -> str:
+    lines = []
+    if story.get("setting"):
+        lines.append(f"Setting: {story['setting']}")
+    if story.get("timeline"):
+        lines.append(f"Timeline: {story['timeline']}")
+    if story.get("starter_ideas"):
+        lines.append(f"Starter ideas: {story['starter_ideas']}")
+    if story.get("plot_devices"):
+        lines.append(f"Plot devices available to use: {story['plot_devices']}")
+    if story.get("plot_twists"):
+        lines.append(f"Plot twists available to use (parent's reserve, pace them out): {story['plot_twists']}")
+    if story.get("thematic_elements"):
+        lines.append(f"Thematic elements to keep present: {story['thematic_elements']}")
+    if story.get("style_and_tone"):
+        lines.append(f"Style and tone: {story['style_and_tone']}")
+    return "\n".join(lines)
+
+
+def build_chapter_prompt(
+    story: dict,
+    direction_notes: str,
+    previous_choice: str | None,
+    revision_feedback: str | None = None,
+    previous_draft_narration: str | None = None,
+) -> list[dict]:
     state_summary = {
         "characters": story["characters"],
         "world_facts": story["world_facts"],
@@ -36,14 +76,21 @@ def build_chapter_prompt(story: dict, parent_seed_notes: str, previous_choice: s
     }
     user_parts = [
         f"Story title: {story['title']}",
+        _seed_block(story),
         f"Current story state (characters, world facts, open threads):\n{json.dumps(state_summary, indent=2)}",
     ]
     if previous_choice:
-        user_parts.append(f"What the child chose/said at the end of the last chapter: {previous_choice}")
-    if parent_seed_notes:
-        user_parts.append(f"Tonight's parent direction notes: {parent_seed_notes}")
-    user_parts.append("Write the next chapter now, per the JSON format in your instructions.")
+        user_parts.append(f"What the child chose/said at the end of the last published chapter: {previous_choice}")
+    if direction_notes:
+        user_parts.append(f"Tonight's parent direction notes: {direction_notes}")
+
+    if revision_feedback and previous_draft_narration:
+        user_parts.append(f"Your previous draft of this chapter:\n{previous_draft_narration}")
+        user_parts.append(f"The parent's feedback on that draft — revise accordingly: {revision_feedback}")
+    else:
+        user_parts.append("Write the next chapter now, per the JSON format in your instructions.")
+
     return [
         {"role": "system", "content": SYSTEM_PROMPT},
-        {"role": "user", "content": "\n\n".join(user_parts)},
+        {"role": "user", "content": "\n\n".join(p for p in user_parts if p)},
     ]

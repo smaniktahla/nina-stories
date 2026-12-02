@@ -39,7 +39,7 @@ def _parse_json_response(content: str) -> dict:
     except json.JSONDecodeError as e:
         raise LLMError(f"Model did not return valid JSON: {e}\nRaw content: {content[:500]}") from e
 
-    required = {"narration", "choice_points", "characters", "world_facts", "open_threads"}
+    required = {"narration", "image_prompt", "choice_points", "characters", "world_facts", "open_threads"}
     missing = required - parsed.keys()
     if missing:
         raise LLMError(f"Model JSON missing fields: {missing}")

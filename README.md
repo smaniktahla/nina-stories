@@ -2,15 +2,27 @@
 
 An ongoing, interactive bedtime story app for kids, split into two sides:
 
-- **Parent view** (`/parent`): seed the story once, then each night optionally add a
-  short direction note before generating the next chapter.
-- **Kid view** (`/kid`): read tonight's chapter and either pick one of a few choices to
-  steer what happens next, or just talk/ask about it instead. Past chapters stay in an
-  archive so the story can be revisited any time, from a tablet or phone.
+- **Parent view** (`/parent`): a structured kickoff form (characters, setting, timeline,
+  starter ideas, plot devices, plot twists held in reserve, thematic elements, style and
+  tone) seeds the story. Each chapter — including Chapter 1 — is generated as a **draft**
+  that the parent reviews: revise it with free-text feedback as many times as needed, or
+  approve it, which **publishes** it for the kids and locks in its effect on the running
+  story state.
+- **Kid view** (`/kid`): only ever sees published chapters. Read tonight's chapter and
+  either pick one of a few choices to steer what happens next, or just talk/ask about it
+  instead. Past chapters stay in an archive so the story can be revisited any time, from
+  a tablet or phone.
 
-Every chapter is generated with the full running story state (characters, world facts,
-open plot threads) as context, so the story keeps continuity night after night instead
-of starting fresh each time.
+Every draft is generated with the full running story state (characters, world facts,
+open plot threads) as context, so the story keeps continuity night after night. A
+rejected or revised draft never touches that state — only publishing does.
+
+Each chapter also gets one generated illustration of its key scene, via Gemini 2.5
+Flash Image ("nano banana" — has a free tier) by default, or any OpenAI-compatible
+images endpoint. Disabled until you set `image.enabled: true` in `config.yaml` and put
+a key in the `IMAGE_API_KEY` environment variable (never commit it to a file). If image
+generation fails, the chapter draft/publish still goes through without an image rather
+than blocking.
 
 ## Status
 

@@ -18,25 +18,42 @@
 
   <div id="new-story-form" style="display:none; margin-top:16px;">
     <label>Title</label>
-    <input type="text" id="new-title" placeholder="e.g. The Lighthouse at the Edge of the Map">
-    <label style="margin-top:10px; display:block;">Seed ideas (characters, setting, theme — whatever you want)</label>
-    <textarea id="new-seed" rows="4" placeholder="A curious fox, a lighthouse keeper, a map that changes overnight..."></textarea>
-    <button id="create-story-btn" type="button">Create story</button>
+    <input type="text" id="f-title" placeholder="e.g. The Lighthouse at the Edge of the Map">
+
+    <label style="margin-top:10px; display:block;">Characters (one per line, "Name: notes")</label>
+    <textarea id="f-characters" rows="3" placeholder="Fern: a curious young fox&#10;Captain Mira: the lighthouse keeper"></textarea>
+
+    <label style="margin-top:10px; display:block;">Setting</label>
+    <textarea id="f-setting" rows="2" placeholder="A seaside village where the moon leaves sparkles in the grass"></textarea>
+
+    <label style="margin-top:10px; display:block;">Timeline</label>
+    <textarea id="f-timeline" rows="2" placeholder="Over one magical summer; each night is one evening in-story"></textarea>
+
+    <label style="margin-top:10px; display:block;">Starter ideas</label>
+    <textarea id="f-starter" rows="2" placeholder="A hidden lighthouse, a map that changes overnight..."></textarea>
+
+    <label style="margin-top:10px; display:block;">Plot devices (available to use)</label>
+    <textarea id="f-devices" rows="2" placeholder="A magic compass, a riddle-speaking owl..."></textarea>
+
+    <label style="margin-top:10px; display:block;">Plot twists (your reserve — paced out over time)</label>
+    <textarea id="f-twists" rows="2" placeholder="The lighthouse keeper is actually Fern's grandmother..."></textarea>
+
+    <label style="margin-top:10px; display:block;">Thematic elements</label>
+    <textarea id="f-themes" rows="2" placeholder="Courage, kindness to strangers, it's OK to ask for help..."></textarea>
+
+    <label style="margin-top:10px; display:block;">Style and tone</label>
+    <textarea id="f-tone" rows="2" placeholder="Gentle, whimsical, short sentences, a little wonder in every chapter"></textarea>
+
+    <button id="create-story-btn" type="button">Create story &amp; draft Chapter 1</button>
   </div>
 
   <div id="story-view" style="display:none; margin-top:24px;">
     <h2 id="story-title"></h2>
     <div id="state-summary" class="meta"></div>
 
-    <div id="tonight-form" style="margin-top:16px;">
-      <label>Tonight's direction notes (optional)</label>
-      <textarea id="seed-notes" rows="3" placeholder="Anything you want tonight's chapter to lean into..."></textarea>
-      <button id="generate-btn" type="button">Generate tonight's chapter</button>
-    </div>
+    <div id="draft-section" style="margin-top:20px;"></div>
 
-    <div id="latest-chapter"></div>
-
-    <h3 style="margin-top:32px;">Archive</h3>
+    <h3 style="margin-top:32px;">Published chapters</h3>
     <div id="archive"></div>
   </div>
 </div>
@@ -51,6 +68,14 @@ async function api(path, opts) {
   });
   if (!res.ok) throw new Error(await res.text());
   return res.json();
+}
+
+function parseCharacters(text) {
+  return text.split('\n').map(l => l.trim()).filter(Boolean).map(line => {
+    const idx = line.indexOf(':');
+    if (idx === -1) return {name: line, notes: ''};
+    return {name: line.slice(0, idx).trim(), notes: line.slice(idx + 1).trim()};
+  });
 }
 
 async function loadStories() {
@@ -80,23 +105,38 @@ document.getElementById('new-story-btn').onclick = () => {
 };
 
 document.getElementById('create-story-btn').onclick = async () => {
-  const title = document.getElementById('new-title').value.trim();
-  const seed = document.getElementById('new-seed').value.trim();
+  const title = document.getElementById('f-title').value.trim();
   if (!title) return;
-  const story = await api('/api/stories', {
-    method: 'POST',
-    body: JSON.stringify({
-      title,
-      characters: [],
-      world_facts: seed ? [seed] : [],
-      open_threads: [],
-    }),
-  });
-  document.getElementById('new-story-form').style.display = 'none';
-  await loadStories();
-  document.getElementById('story-select').value = story.id;
-  currentStoryId = story.id;
-  await loadStory(story.id);
+  const btn = document.getElementById('create-story-btn');
+  btn.disabled = true;
+  btn.textContent = 'Creating story and drafting Chapter 1...';
+  try {
+    const story = await api('/api/stories', {
+      method: 'POST',
+      body: JSON.stringify({
+        title,
+        characters: parseCharacters(document.getElementById('f-characters').value),
+        setting: document.getElementById('f-setting').value.trim(),
+        timeline: document.getElementById('f-timeline').value.trim(),
+        starter_ideas: document.getElementById('f-starter').value.trim(),
+        plot_devices: document.getElementById('f-devices').value.trim(),
+        plot_twists: document.getElementById('f-twists').value.trim(),
+        thematic_elements: document.getElementById('f-themes').value.trim(),
+        style_and_tone: document.getElementById('f-tone').value.trim(),
+      }),
+    });
+    await api(`/api/stories/${story.id}/draft`, {method: 'POST', body: JSON.stringify({direction_notes: ''})});
+    document.getElementById('new-story-form').style.display = 'none';
+    await loadStories();
+    document.getElementById('story-select').value = story.id;
+    currentStoryId = story.id;
+    await loadStory(story.id);
+  } catch (e) {
+    alert('Failed: ' + e.message);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Create story & draft Chapter 1';
+  }
 };
 
 async function loadStory(id) {
@@ -107,45 +147,78 @@ async function loadStory(id) {
     `Characters: ${story.characters.map(c => c.name || c).join(', ') || '(none yet)'} — ` +
     `Open threads: ${story.open_threads.length}`;
 
-  const chapters = story.chapters;
-  const latestDiv = document.getElementById('latest-chapter');
-  latestDiv.innerHTML = '';
-  if (chapters.length > 0) {
-    const last = chapters[chapters.length - 1];
-    latestDiv.innerHTML = `<h3>Chapter ${last.number} (latest)</h3>
-      <div class="chapter">${last.narration}</div>
-      <div class="meta">Choice made: ${last.choice_made || '(not yet chosen)'}</div>`;
-  }
+  renderDraftSection(story);
 
   const archiveDiv = document.getElementById('archive');
   archiveDiv.innerHTML = '';
-  for (const ch of chapters) {
+  for (const ch of story.chapters) {
     const a = document.createElement('div');
     a.className = 'archive-item';
-    a.textContent = `Chapter ${ch.number} — ${new Date(ch.created_at).toLocaleDateString()}`;
+    a.textContent = `Chapter ${ch.number} — published ${new Date(ch.published_at).toLocaleDateString()}`;
     archiveDiv.appendChild(a);
   }
 }
 
-document.getElementById('generate-btn').onclick = async () => {
-  const notes = document.getElementById('seed-notes').value.trim();
-  const btn = document.getElementById('generate-btn');
-  btn.disabled = true;
-  btn.textContent = 'Writing tonight\'s chapter...';
-  try {
-    await api(`/api/stories/${currentStoryId}/chapters`, {
-      method: 'POST',
-      body: JSON.stringify({parent_seed_notes: notes}),
-    });
-    document.getElementById('seed-notes').value = '';
-    await loadStory(currentStoryId);
-  } catch (e) {
-    alert('Generation failed: ' + e.message);
-  } finally {
-    btn.disabled = false;
-    btn.textContent = 'Generate tonight\'s chapter';
+function renderDraftSection(story) {
+  const el = document.getElementById('draft-section');
+  if (story.draft) {
+    const d = story.draft;
+    el.innerHTML = `
+      <h3>Chapter ${d.number} — draft (awaiting your review)</h3>
+      ${d.image_path ? `<img src="${d.image_path}?t=${d.updated_at}" style="width:100%; border-radius:12px; margin-bottom:10px;">` : ''}
+      <div class="chapter">${d.narration}</div>
+      <div class="meta">Choices offered: ${d.choice_points.map(c => c.label).join(' / ')}</div>
+      <label style="margin-top:14px; display:block;">Feedback (to revise this draft)</label>
+      <textarea id="revise-text" rows="2" placeholder="Make it a bit shorter, and have the owl be friendlier..."></textarea>
+      <button id="revise-btn" type="button">Revise draft</button>
+      <button id="publish-btn" type="button">Approve &amp; publish for the kids</button>
+    `;
+    document.getElementById('revise-btn').onclick = async () => {
+      const feedback = document.getElementById('revise-text').value.trim();
+      if (!feedback) return;
+      const btn = document.getElementById('revise-btn');
+      btn.disabled = true; btn.textContent = 'Revising...';
+      try {
+        await api(`/api/stories/${currentStoryId}/draft/revise`, {
+          method: 'POST', body: JSON.stringify({feedback}),
+        });
+        await loadStory(currentStoryId);
+      } catch (e) {
+        alert('Revision failed: ' + e.message);
+      } finally {
+        btn.disabled = false; btn.textContent = 'Revise draft';
+      }
+    };
+    document.getElementById('publish-btn').onclick = async () => {
+      await api(`/api/stories/${currentStoryId}/draft/publish`, {method: 'POST'});
+      await loadStory(currentStoryId);
+    };
+  } else {
+    el.innerHTML = `
+      <label>Tonight's direction notes (optional)</label>
+      <textarea id="seed-notes" rows="3" placeholder="Anything you want tonight's chapter to lean into..."></textarea>
+      <button id="generate-btn" type="button">Draft next chapter</button>
+    `;
+    document.getElementById('generate-btn').onclick = async () => {
+      const notes = document.getElementById('seed-notes').value.trim();
+      const btn = document.getElementById('generate-btn');
+      btn.disabled = true;
+      btn.textContent = 'Writing draft...';
+      try {
+        await api(`/api/stories/${currentStoryId}/draft`, {
+          method: 'POST',
+          body: JSON.stringify({direction_notes: notes}),
+        });
+        await loadStory(currentStoryId);
+      } catch (e) {
+        alert('Generation failed: ' + e.message);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Draft next chapter';
+      }
+    };
   }
-};
+}
 
 loadStories();
 </script>

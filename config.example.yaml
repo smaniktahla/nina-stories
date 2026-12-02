@@ -8,6 +8,17 @@ llm:
   model: "gemma4"
   api_key: "not-needed"
 
+image:
+  # Set true once IMAGE_API_KEY is set in the environment. Each chapter gets one
+  # generated illustration matching its scene.
+  enabled: false
+  # "gemini" = Gemini 2.5 Flash Image ("nano banana"), has a free tier - get a key at
+  # https://aistudio.google.com/apikey and set IMAGE_API_KEY. "openai" = any
+  # OpenAI-compatible images/generations endpoint instead.
+  provider: "gemini"
+  # base_url/model default per-provider (see app/config.py) if left unset here.
+  size: "1024x1024"
+
 db_path: "data/stories.db"
 
 server:
