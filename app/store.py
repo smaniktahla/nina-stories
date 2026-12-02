@@ -192,19 +192,39 @@ def _story_row_to_dict(row: sqlite3.Row) -> dict:
     }
 
 
-def restart_story(story_id: int):
-    """Wipe all chapters and reset story state back to the original kickoff cast,
-    with no world facts or open threads yet. Keeps the title and all the seed
-    fields (setting, timeline, starter ideas, etc.) exactly as the parent wrote
-    them - only generated progress is cleared."""
-    story = get_story(story_id)
-    if story is None:
+def restart_story(
+    story_id: int,
+    title: str,
+    setting: str,
+    timeline: str,
+    starter_ideas: str,
+    plot_devices: str,
+    plot_twists: str,
+    thematic_elements: str,
+    style_and_tone: str,
+    chapter_length: str,
+    characters: list,
+):
+    """Wipe all chapters and reset the story's seed fields/state to whatever the
+    parent confirms on the (pre-filled) kickoff form - which may be the original
+    values unchanged, or edits the parent made before restarting."""
+    if get_story(story_id) is None:
         raise ValueError("Story not found")
     with connect() as conn:
         conn.execute("DELETE FROM chapters WHERE story_id = ?", (story_id,))
         conn.execute(
-            "UPDATE stories SET characters = ?, world_facts = '[]', open_threads = '[]' WHERE id = ?",
-            (json.dumps(story["seed_characters"]), story_id),
+            """UPDATE stories SET
+                 title = ?, setting = ?, timeline = ?, starter_ideas = ?,
+                 plot_devices = ?, plot_twists = ?, thematic_elements = ?,
+                 style_and_tone = ?, chapter_length = ?,
+                 seed_characters = ?, characters = ?,
+                 world_facts = '[]', open_threads = '[]'
+               WHERE id = ?""",
+            (
+                title, setting, timeline, starter_ideas, plot_devices, plot_twists,
+                thematic_elements, style_and_tone, chapter_length,
+                json.dumps(characters), json.dumps(characters), story_id,
+            ),
         )
 
 
