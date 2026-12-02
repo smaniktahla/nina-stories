@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nina Stories — Parent</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<div class="container">
+  <h1>Nina Stories — Parent</h1>
+
+  <div id="story-picker">
+    <label>Story</label>
+    <select id="story-select"></select>
+    <button id="new-story-btn" class="secondary" type="button">New story</button>
+  </div>
+
+  <div id="new-story-form" style="display:none; margin-top:16px;">
+    <label>Title</label>
+    <input type="text" id="new-title" placeholder="e.g. The Lighthouse at the Edge of the Map">
+    <label style="margin-top:10px; display:block;">Seed ideas (characters, setting, theme — whatever you want)</label>
+    <textarea id="new-seed" rows="4" placeholder="A curious fox, a lighthouse keeper, a map that changes overnight..."></textarea>
+    <button id="create-story-btn" type="button">Create story</button>
+  </div>
+
+  <div id="story-view" style="display:none; margin-top:24px;">
+    <h2 id="story-title"></h2>
+    <div id="state-summary" class="meta"></div>
+
+    <div id="tonight-form" style="margin-top:16px;">
+      <label>Tonight's direction notes (optional)</label>
+      <textarea id="seed-notes" rows="3" placeholder="Anything you want tonight's chapter to lean into..."></textarea>
+      <button id="generate-btn" type="button">Generate tonight's chapter</button>
+    </div>
+
+    <div id="latest-chapter"></div>
+
+    <h3 style="margin-top:32px;">Archive</h3>
+    <div id="archive"></div>
+  </div>
+</div>
+
+<script>
+let currentStoryId = null;
+
+async function api(path, opts) {
+  const res = await fetch(path, {
+    headers: {'Content-Type': 'application/json'},
+    ...opts,
+  });
+  if (!res.ok) throw new Error(await res.text());
+  return res.json();
+}
+
+async function loadStories() {
+  const stories = await api('/api/stories');
+  const sel = document.getElementById('story-select');
+  sel.innerHTML = '';
+  for (const s of stories) {
+    const opt = document.createElement('option');
+    opt.value = s.id;
+    opt.textContent = s.title;
+    sel.appendChild(opt);
+  }
+  if (stories.length > 0) {
+    currentStoryId = stories[0].id;
+    sel.value = currentStoryId;
+    await loadStory(currentStoryId);
+  }
+}
+
+document.getElementById('story-select').onchange = async (e) => {
+  currentStoryId = parseInt(e.target.value);
+  await loadStory(currentStoryId);
+};
+
+document.getElementById('new-story-btn').onclick = () => {
+  document.getElementById('new-story-form').style.display = 'block';
+};
+
+document.getElementById('create-story-btn').onclick = async () => {
+  const title = document.getElementById('new-title').value.trim();
+  const seed = document.getElementById('new-seed').value.trim();
+  if (!title) return;
+  const story = await api('/api/stories', {
+    method: 'POST',
+    body: JSON.stringify({
+      title,
+      characters: [],
+      world_facts: seed ? [seed] : [],
+      open_threads: [],
+    }),
+  });
+  document.getElementById('new-story-form').style.display = 'none';
+  await loadStories();
+  document.getElementById('story-select').value = story.id;
+  currentStoryId = story.id;
+  await loadStory(story.id);
+};
+
+async function loadStory(id) {
+  const story = await api(`/api/stories/${id}`);
+  document.getElementById('story-view').style.display = 'block';
+  document.getElementById('story-title').textContent = story.title;
+  document.getElementById('state-summary').textContent =
+    `Characters: ${story.characters.map(c => c.name || c).join(', ') || '(none yet)'} — ` +
+    `Open threads: ${story.open_threads.length}`;
+
+  const chapters = story.chapters;
+  const latestDiv = document.getElementById('latest-chapter');
+  latestDiv.innerHTML = '';
+  if (chapters.length > 0) {
+    const last = chapters[chapters.length - 1];
+    latestDiv.innerHTML = `<h3>Chapter ${last.number} (latest)</h3>
+      <div class="chapter">${last.narration}</div>
+      <div class="meta">Choice made: ${last.choice_made || '(not yet chosen)'}</div>`;
+  }
+
+  const archiveDiv = document.getElementById('archive');
+  archiveDiv.innerHTML = '';
+  for (const ch of chapters) {
+    const a = document.createElement('div');
+    a.className = 'archive-item';
+    a.textContent = `Chapter ${ch.number} — ${new Date(ch.created_at).toLocaleDateString()}`;
+    archiveDiv.appendChild(a);
+  }
+}
+
+document.getElementById('generate-btn').onclick = async () => {
+  const notes = document.getElementById('seed-notes').value.trim();
+  const btn = document.getElementById('generate-btn');
+  btn.disabled = true;
+  btn.textContent = 'Writing tonight\'s chapter...';
+  try {
+    await api(`/api/stories/${currentStoryId}/chapters`, {
+      method: 'POST',
+      body: JSON.stringify({parent_seed_notes: notes}),
+    });
+    document.getElementById('seed-notes').value = '';
+    await loadStory(currentStoryId);
+  } catch (e) {
+    alert('Generation failed: ' + e.message);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Generate tonight\'s chapter';
+  }
+};
+
+loadStories();
+</script>
+</body>
+</html>

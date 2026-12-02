@@ -1,0 +1,15 @@
+# Copy to config.yaml (gitignored) and adjust for your setup.
+
+llm:
+  # Any OpenAI-compatible chat completions endpoint.
+  base_url: "http://10.10.10.226:8080/v1"
+  # Model alias "gemma4" is a cosmetic leftover on this server; it actually serves
+  # Qwen3.8-27B. See the homelab manifest's Agent Workers table.
+  model: "gemma4"
+  api_key: "not-needed"
+
+db_path: "data/stories.db"
+
+server:
+  host: "0.0.0.0"
+  port: 8930

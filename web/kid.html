@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nina Stories</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<div class="container">
+  <div id="story-picker">
+    <select id="story-select"></select>
+  </div>
+
+  <div id="story-view" style="display:none; margin-top:20px;">
+    <h1 id="story-title"></h1>
+
+    <div id="chapter-nav" style="margin-bottom:12px;"></div>
+
+    <div id="chapter-box"></div>
+
+    <div id="choices-box" class="choices"></div>
+
+    <div style="margin-top:20px;">
+      <button id="discuss-btn" class="secondary" type="button">Talk about it instead</button>
+      <div id="discuss-form" style="display:none; margin-top:10px;">
+        <textarea id="discuss-text" rows="2" placeholder="What do you want to happen, or ask about?"></textarea>
+        <button id="discuss-submit" type="button">Send</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+let currentStoryId = null;
+let viewingNumber = null;
+
+async function api(path, opts) {
+  const res = await fetch(path, {
+    headers: {'Content-Type': 'application/json'},
+    ...opts,
+  });
+  if (!res.ok) throw new Error(await res.text());
+  return res.json();
+}
+
+async function loadStories() {
+  const stories = await api('/api/stories');
+  const sel = document.getElementById('story-select');
+  sel.innerHTML = '';
+  for (const s of stories) {
+    const opt = document.createElement('option');
+    opt.value = s.id;
+    opt.textContent = s.title;
+    sel.appendChild(opt);
+  }
+  if (stories.length > 0) {
+    currentStoryId = parseInt(sel.value);
+    await loadStory(currentStoryId, 'latest');
+  }
+}
+
+document.getElementById('story-select').onchange = async (e) => {
+  currentStoryId = parseInt(e.target.value);
+  await loadStory(currentStoryId, 'latest');
+};
+
+async function loadStory(id, which) {
+  const story = await api(`/api/stories/${id}`);
+  document.getElementById('story-view').style.display = 'block';
+  document.getElementById('story-title').textContent = story.title;
+
+  const chapters = story.chapters;
+  if (chapters.length === 0) {
+    document.getElementById('chapter-box').innerHTML =
+      '<div class="chapter">No chapters yet — ask a grown-up to write tonight\'s chapter!</div>';
+    document.getElementById('choices-box').innerHTML = '';
+    document.getElementById('chapter-nav').innerHTML = '';
+    return;
+  }
+
+  viewingNumber = which === 'latest' ? chapters[chapters.length - 1].number : which;
+  await showChapter(id, viewingNumber, chapters.length);
+}
+
+async function showChapter(storyId, number, totalChapters) {
+  const ch = await api(`/api/stories/${storyId}/chapters/${number}`);
+  document.getElementById('chapter-box').innerHTML =
+    `<h3>Chapter ${ch.number}</h3><div class="chapter">${ch.narration}</div>`;
+
+  const nav = document.getElementById('chapter-nav');
+  nav.innerHTML = '';
+  if (number > 1) {
+    const prevBtn = document.createElement('button');
+    prevBtn.className = 'secondary';
+    prevBtn.textContent = '← Previous chapter';
+    prevBtn.onclick = () => showChapter(storyId, number - 1, totalChapters);
+    nav.appendChild(prevBtn);
+  }
+  if (number < totalChapters) {
+    const nextBtn = document.createElement('button');
+    nextBtn.className = 'secondary';
+    nextBtn.textContent = 'Next chapter →';
+    nextBtn.onclick = () => showChapter(storyId, number + 1, totalChapters);
+    nav.appendChild(nextBtn);
+  }
+
+  const choicesBox = document.getElementById('choices-box');
+  choicesBox.innerHTML = '';
+  const isLatest = number === totalChapters;
+  if (isLatest) {
+    for (const choice of ch.choice_points) {
+      const btn = document.createElement('button');
+      btn.className = 'choice-btn' + (ch.choice_made === choice.label ? ' selected' : '');
+      btn.textContent = choice.label;
+      btn.onclick = () => submitChoice(storyId, number, choice.label);
+      choicesBox.appendChild(btn);
+    }
+  }
+}
+
+async function submitChoice(storyId, number, choice) {
+  await api(`/api/stories/${storyId}/chapters/${number}/choice`, {
+    method: 'POST',
+    body: JSON.stringify({choice}),
+  });
+  const story = await api(`/api/stories/${storyId}`);
+  await showChapter(storyId, number, story.chapters.length);
+}
+
+document.getElementById('discuss-btn').onclick = () => {
+  document.getElementById('discuss-form').style.display = 'block';
+};
+
+document.getElementById('discuss-submit').onclick = async () => {
+  const text = document.getElementById('discuss-text').value.trim();
+  if (!text) return;
+  await submitChoice(currentStoryId, viewingNumber, `(discussed) ${text}`);
+  document.getElementById('discuss-text').value = '';
+  document.getElementById('discuss-form').style.display = 'none';
+};
+
+loadStories();
+</script>
+</body>
+</html>
