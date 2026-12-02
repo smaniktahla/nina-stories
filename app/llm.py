@@ -16,13 +16,23 @@ async def generate_chapter_json(messages: list[dict]) -> dict:
         "model": config.llm.model,
         "messages": messages,
         "temperature": 0.9,
+        # Reasoning models (e.g. Qwen3) spend tokens on a hidden reasoning_content
+        # field before the final answer; a chapter + choices + full story state
+        # needs real headroom or the final "content" comes back empty.
+        "max_tokens": 4096,
     }
-    async with httpx.AsyncClient(timeout=120) as client:
+    async with httpx.AsyncClient(timeout=240) as client:
         resp = await client.post(url, headers=headers, json=payload)
         resp.raise_for_status()
         data = resp.json()
 
-    content = data["choices"][0]["message"]["content"]
+    message = data["choices"][0]["message"]
+    content = message.get("content") or ""
+    if not content.strip():
+        raise LLMError(
+            f"Model returned empty content (reasoning_content present: "
+            f"{bool(message.get('reasoning_content'))}). Response: {data}"
+        )
     return _parse_json_response(content)
 
 
