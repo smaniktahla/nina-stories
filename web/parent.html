@@ -90,6 +90,7 @@
     </select>
 
     <button id="create-story-btn" type="button">Create story &amp; draft Chapter 1</button>
+    <button id="cancel-form-btn" class="secondary" type="button">Cancel</button>
   </div>
 
   <div id="story-view" style="display:none; margin-top:24px;">
@@ -148,54 +149,92 @@ document.getElementById('story-select').onchange = async (e) => {
   await loadStory(currentStoryId);
 };
 
+let restartingStoryId = null;
+
+function charactersToLines(characters) {
+  return characters.map(c => c.notes ? `${c.name}: ${c.notes}` : c.name).join('\n');
+}
+
+function fillKickoffForm(story) {
+  document.getElementById('f-title').value = story.title;
+  document.getElementById('f-characters').value = charactersToLines(story.seed_characters || story.characters);
+  document.getElementById('f-setting').value = story.setting;
+  document.getElementById('f-timeline').value = story.timeline;
+  document.getElementById('f-starter').value = story.starter_ideas;
+  document.getElementById('f-devices').value = story.plot_devices;
+  document.getElementById('f-twists').value = story.plot_twists;
+  document.getElementById('f-themes').value = story.thematic_elements;
+  document.getElementById('f-tone').value = story.style_and_tone;
+  document.getElementById('f-length').value = story.chapter_length;
+}
+
+function clearKickoffForm() {
+  for (const id of ['f-title', 'f-characters', 'f-setting', 'f-timeline', 'f-starter', 'f-devices', 'f-twists', 'f-themes', 'f-tone']) {
+    document.getElementById(id).value = '';
+  }
+  document.getElementById('f-length').value = 'medium';
+}
+
+function collectKickoffFormData() {
+  return {
+    title: document.getElementById('f-title').value.trim(),
+    characters: parseCharacters(document.getElementById('f-characters').value),
+    setting: document.getElementById('f-setting').value.trim(),
+    timeline: document.getElementById('f-timeline').value.trim(),
+    starter_ideas: document.getElementById('f-starter').value.trim(),
+    plot_devices: document.getElementById('f-devices').value.trim(),
+    plot_twists: document.getElementById('f-twists').value.trim(),
+    thematic_elements: document.getElementById('f-themes').value.trim(),
+    style_and_tone: document.getElementById('f-tone').value.trim(),
+    chapter_length: document.getElementById('f-length').value,
+  };
+}
+
 document.getElementById('new-story-btn').onclick = () => {
+  restartingStoryId = null;
+  clearKickoffForm();
+  document.getElementById('create-story-btn').textContent = 'Create story & draft Chapter 1';
   document.getElementById('new-story-form').style.display = 'block';
 };
 
+document.getElementById('cancel-form-btn').onclick = () => {
+  restartingStoryId = null;
+  document.getElementById('new-story-form').style.display = 'none';
+};
+
 document.getElementById('restart-btn').onclick = async () => {
-  const ok = confirm(
-    'Start this story over from the beginning?\n\n' +
-    'This deletes all drafted and published chapters and their images, and resets ' +
-    'the characters back to what you originally entered. The title and all your ' +
-    'seed ideas (setting, timeline, plot devices, etc.) stay exactly as they are.'
-  );
-  if (!ok) return;
-  const btn = document.getElementById('restart-btn');
-  btn.disabled = true;
-  try {
-    await api(`/api/stories/${currentStoryId}/restart`, {method: 'POST'});
-    await loadStory(currentStoryId);
-  } catch (e) {
-    alert('Could not restart: ' + e.message);
-  } finally {
-    btn.disabled = false;
-  }
+  const story = await api(`/api/stories/${currentStoryId}`);
+  restartingStoryId = currentStoryId;
+  fillKickoffForm(story);
+  document.getElementById('create-story-btn').textContent = 'Restart story & draft Chapter 1';
+  document.getElementById('new-story-form').style.display = 'block';
+  document.getElementById('new-story-form').scrollIntoView({behavior: 'smooth'});
 };
 
 document.getElementById('create-story-btn').onclick = async () => {
-  const title = document.getElementById('f-title').value.trim();
-  if (!title) return;
+  const data = collectKickoffFormData();
+  if (!data.title) return;
   const btn = document.getElementById('create-story-btn');
+  const isRestart = restartingStoryId !== null;
   btn.disabled = true;
-  btn.textContent = 'Creating story and drafting Chapter 1...';
+  btn.textContent = isRestart ? 'Restarting and drafting Chapter 1...' : 'Creating story and drafting Chapter 1...';
   try {
-    const story = await api('/api/stories', {
-      method: 'POST',
-      body: JSON.stringify({
-        title,
-        characters: parseCharacters(document.getElementById('f-characters').value),
-        setting: document.getElementById('f-setting').value.trim(),
-        timeline: document.getElementById('f-timeline').value.trim(),
-        starter_ideas: document.getElementById('f-starter').value.trim(),
-        plot_devices: document.getElementById('f-devices').value.trim(),
-        plot_twists: document.getElementById('f-twists').value.trim(),
-        thematic_elements: document.getElementById('f-themes').value.trim(),
-        style_and_tone: document.getElementById('f-tone').value.trim(),
-        chapter_length: document.getElementById('f-length').value,
-      }),
-    });
+    let story;
+    if (isRestart) {
+      const ok = confirm(
+        'This deletes all drafted and published chapters and their images for this ' +
+        'story, and resets it to the prompts shown in this form. Continue?'
+      );
+      if (!ok) { btn.disabled = false; btn.textContent = 'Restart story & draft Chapter 1'; return; }
+      story = await api(`/api/stories/${restartingStoryId}/restart`, {
+        method: 'POST', body: JSON.stringify(data),
+      });
+    } else {
+      story = await api('/api/stories', {method: 'POST', body: JSON.stringify(data)});
+    }
     await api(`/api/stories/${story.id}/draft`, {method: 'POST', body: JSON.stringify({direction_notes: ''})});
     document.getElementById('new-story-form').style.display = 'none';
+    restartingStoryId = null;
     await loadStories();
     document.getElementById('story-select').value = story.id;
     currentStoryId = story.id;
@@ -204,7 +243,7 @@ document.getElementById('create-story-btn').onclick = async () => {
     alert('Failed: ' + e.message);
   } finally {
     btn.disabled = false;
-    btn.textContent = 'Create story & draft Chapter 1';
+    btn.textContent = isRestart ? 'Restart story & draft Chapter 1' : 'Create story & draft Chapter 1';
   }
 };
 

@@ -88,9 +88,13 @@ def get_story(story_id: int):
 
 
 @app.post("/api/stories/{story_id}/restart")
-def restart_story(story_id: int):
+def restart_story(story_id: int, req: CreateStoryRequest):
     try:
-        store.restart_story(story_id)
+        store.restart_story(
+            story_id, req.title, req.setting, req.timeline, req.starter_ideas,
+            req.plot_devices, req.plot_twists, req.thematic_elements, req.style_and_tone,
+            req.chapter_length, req.characters,
+        )
     except ValueError as e:
         raise HTTPException(404, str(e)) from e
     delete_story_images(story_id)
