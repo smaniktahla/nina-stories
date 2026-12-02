@@ -353,6 +353,14 @@ def set_chapter_choice(story_id: int, number: int, choice_made: str):
         )
 
 
+def set_chapter_image_path(story_id: int, number: int, image_path: str | None):
+    with connect() as conn:
+        conn.execute(
+            "UPDATE chapters SET image_path = ?, updated_at = ? WHERE story_id = ? AND number = ?",
+            (image_path, now(), story_id, number),
+        )
+
+
 def get_chapter(story_id: int, number: int) -> dict | None:
     with connect() as conn:
         row = conn.execute(

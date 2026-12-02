@@ -77,6 +77,23 @@ def _seed_block(story: dict) -> str:
     return "\n".join(lines)
 
 
+def build_passage_image_prompt(passage: str, characters: list) -> str:
+    """Build an image-generation prompt from an actual passage of chapter text the
+    parent selected, rather than a separate abstract summary the writing model
+    invents - that summary step is where content drift (wrong scene) and species
+    drift (wrong animal) were creeping in."""
+    char_lines = [
+        f"{c.get('name', '')}: {c.get('notes', '')}" for c in characters if c.get("name")
+    ]
+    parts = [f"Illustrate this exact scene: {passage.strip()}"]
+    if char_lines:
+        parts.append(
+            "Characters appearing, exact species and appearance - do not substitute "
+            "different animals or people: " + "; ".join(char_lines)
+        )
+    return "\n".join(parts)
+
+
 def build_chapter_prompt(
     story: dict,
     direction_notes: str,
