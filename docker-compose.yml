@@ -1,0 +1,18 @@
+# Nina Stories: nightly interactive story app (parent kickoff/draft/publish + kid view).
+# Non-inference, self-contained: an outage here doesn't affect anything else on docker2.
+version: "2.4"
+services:
+  nina-stories:
+    build: .
+    container_name: nina-stories
+    restart: unless-stopped
+    mem_limit: 1g
+    cpus: 1.0
+    ports:
+      - "8930:8930"
+    env_file: .env          # CLOUDFLARE_ACCOUNT_ID, IMAGE_API_KEY (chmod 600, not in git)
+    environment:
+      TZ: "America/New_York"
+    volumes:
+      - ./data:/app/data               # sqlite db + generated chapter images
+      - ./config.yaml:/app/config.yaml:ro   # host-provided, not in git

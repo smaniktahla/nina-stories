@@ -27,11 +27,23 @@ still goes through without an image rather than blocking.
 
 ## Status
 
-Early scaffold — core loop (create a story, generate a chapter, make a choice, revisit
-the archive) works end to end against a local OpenAI-compatible LLM endpoint. Not yet
-deployed anywhere; no auth, no TTS, no multi-kid support.
+Core loop works end to end: kickoff, draft/revise/publish, kid choices, illustrations,
+and the archive. Deployed on docker2 (homelab). No auth, no TTS, no multi-kid support
+yet.
 
-## Running it
+## Running it with Docker (deployed instance)
+
+```bash
+mkdir -p data
+cp config.example.yaml config.yaml   # edit as needed; enabled: true for images
+# .env (chmod 600, gitignored): CLOUDFLARE_ACCOUNT_ID=... and IMAGE_API_KEY=...
+docker compose up -d --build
+```
+
+`data/` (the SQLite DB and generated chapter images) and `config.yaml` are bind-mounted
+from the host, so they survive container rebuilds and are never baked into the image.
+
+## Running it locally (dev)
 
 ```bash
 python -m venv .venv && source .venv/bin/activate
