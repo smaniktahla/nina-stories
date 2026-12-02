@@ -60,9 +60,55 @@ def connect():
         conn.close()
 
 
+# Additive schema changes only (new nullable/defaulted columns). Keep this in sync
+# with SCHEMA above whenever a column is added, so an existing database (real story
+# data, not just a fresh install) picks it up via ALTER TABLE instead of needing to
+# be wiped. Column removal/rename/type changes aren't handled here.
+EXPECTED_COLUMNS = {
+    "stories": [
+        ("title", "TEXT NOT NULL DEFAULT ''"),
+        ("created_at", "TEXT NOT NULL DEFAULT ''"),
+        ("setting", "TEXT NOT NULL DEFAULT ''"),
+        ("timeline", "TEXT NOT NULL DEFAULT ''"),
+        ("starter_ideas", "TEXT NOT NULL DEFAULT ''"),
+        ("plot_devices", "TEXT NOT NULL DEFAULT ''"),
+        ("plot_twists", "TEXT NOT NULL DEFAULT ''"),
+        ("thematic_elements", "TEXT NOT NULL DEFAULT ''"),
+        ("style_and_tone", "TEXT NOT NULL DEFAULT ''"),
+        ("chapter_length", "TEXT NOT NULL DEFAULT 'medium'"),
+        ("characters", "TEXT NOT NULL DEFAULT '[]'"),
+        ("world_facts", "TEXT NOT NULL DEFAULT '[]'"),
+        ("open_threads", "TEXT NOT NULL DEFAULT '[]'"),
+    ],
+    "chapters": [
+        ("status", "TEXT NOT NULL DEFAULT 'draft'"),
+        ("created_at", "TEXT NOT NULL DEFAULT ''"),
+        ("updated_at", "TEXT NOT NULL DEFAULT ''"),
+        ("published_at", "TEXT"),
+        ("direction_notes", "TEXT NOT NULL DEFAULT ''"),
+        ("narration", "TEXT NOT NULL DEFAULT ''"),
+        ("image_path", "TEXT"),
+        ("choice_points", "TEXT NOT NULL DEFAULT '[]'"),
+        ("choice_made", "TEXT"),
+        ("proposed_characters", "TEXT NOT NULL DEFAULT '[]'"),
+        ("proposed_world_facts", "TEXT NOT NULL DEFAULT '[]'"),
+        ("proposed_open_threads", "TEXT NOT NULL DEFAULT '[]'"),
+    ],
+}
+
+
+def _migrate_columns(conn: sqlite3.Connection):
+    for table, columns in EXPECTED_COLUMNS.items():
+        existing = {row["name"] for row in conn.execute(f"PRAGMA table_info({table})")}
+        for name, ddl in columns:
+            if name not in existing:
+                conn.execute(f"ALTER TABLE {table} ADD COLUMN {name} {ddl}")
+
+
 def init_db():
     with connect() as conn:
         conn.executescript(SCHEMA)
+        _migrate_columns(conn)
 
 
 # ---------------------------------------------------------------- stories --
@@ -153,6 +199,30 @@ def get_draft_chapter(story_id: int) -> dict | None:
             (story_id,),
         ).fetchone()
         return _chapter_row_to_dict(row) if row else None
+
+
+def reopen_latest_chapter(story_id: int, number: int):
+    """Move a published chapter back to draft so the parent can revise/republish it
+    before the kids read it. Only valid for the single most recent chapter (number
+    must equal the highest chapter number for this story), and only when no other
+    draft is already pending."""
+    if get_draft_chapter(story_id) is not None:
+        raise ValueError("A draft is already pending for this story")
+
+    with connect() as conn:
+        row = conn.execute(
+            "SELECT MAX(number) AS n FROM chapters WHERE story_id = ?", (story_id,)
+        ).fetchone()
+        if row["n"] != number:
+            raise ValueError("Only the most recent chapter can be reopened")
+
+        cur = conn.execute(
+            "UPDATE chapters SET status = 'draft', published_at = NULL, updated_at = ? "
+            "WHERE story_id = ? AND number = ? AND status = 'published'",
+            (now(), story_id, number),
+        )
+        if cur.rowcount == 0:
+            raise ValueError("Chapter not found or not published")
 
 
 def create_draft_chapter(
