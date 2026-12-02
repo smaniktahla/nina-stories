@@ -1,6 +1,5 @@
 # Nina Stories: nightly interactive story app (parent kickoff/draft/publish + kid view).
 # Non-inference, self-contained: an outage here doesn't affect anything else on docker2.
-version: "2.4"
 services:
   nina-stories:
     build: .
