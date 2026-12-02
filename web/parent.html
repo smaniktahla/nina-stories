@@ -5,10 +5,48 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Nina Stories — Parent</title>
 <link rel="stylesheet" href="/static/style.css">
+<style>
+  .hero {
+    position: relative;
+    overflow: hidden;
+    min-height: 180px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    padding: 16px 20px;
+  }
+  .hero .slide {
+    position: absolute; inset: 0; width: 100%; height: 100%;
+    object-fit: cover; object-position: 50% 30%;
+    filter: brightness(0.38) saturate(0.9);
+    opacity: 0; transition: opacity 1.8s ease;
+  }
+  .hero .slide.active { opacity: 1; }
+  @media (prefers-reduced-motion: reduce) { .hero .slide { transition: none; } }
+  .hero .scrim { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(0,0,0,0.25) 0%, rgba(0,0,0,0.45) 100%); }
+  .hero-nav, .hero-tagline { position: relative; z-index: 1; color: #fff; }
+  .hero-nav { display: flex; justify-content: space-between; align-items: center; }
+  .hero-nav a { text-decoration: none; color: #fff; }
+  .hero-nav .brand { font-weight: 700; }
+  .hero-tagline { font-size: 0.95rem; color: rgba(255,255,255,0.9); }
+</style>
 </head>
 <body>
+<div class="hero" id="hero">
+  <img class="slide active" src="/static/landing/01-fox.png" alt="">
+  <img class="slide" src="/static/landing/02-astronaut.jpg" alt="">
+  <img class="slide" src="/static/landing/03-fish.jpg" alt="">
+  <img class="slide" src="/static/landing/04-wizard.jpg" alt="">
+  <img class="slide" src="/static/landing/05-raccoons.jpg" alt="">
+  <div class="scrim"></div>
+  <div class="hero-nav">
+    <a class="brand" href="/">Nina Stories</a>
+    <a href="/kid">Kid view &rarr;</a>
+  </div>
+  <div class="hero-tagline">Every night, a new chapter — you write it together.</div>
+</div>
 <div class="container">
-  <h1>Nina Stories — Parent</h1>
+  <h1>Parent</h1>
 
   <div id="story-picker">
     <label>Story</label>
@@ -159,11 +197,62 @@ async function loadStory(id) {
 
   const archiveDiv = document.getElementById('archive');
   archiveDiv.innerHTML = '';
+  const latestNumber = story.chapters.length > 0
+    ? Math.max(...story.chapters.map(c => c.number)) : null;
   for (const ch of story.chapters) {
-    const a = document.createElement('div');
+    const row = document.createElement('div');
+    row.style.display = 'flex';
+    row.style.alignItems = 'center';
+    row.style.justifyContent = 'space-between';
+    row.style.gap = '10px';
+
+    const a = document.createElement('a');
     a.className = 'archive-item';
+    a.style.flex = '1';
+    a.href = '#';
     a.textContent = `Chapter ${ch.number} — published ${new Date(ch.published_at).toLocaleDateString()}`;
-    archiveDiv.appendChild(a);
+    const body = document.createElement('div');
+    body.style.display = 'none';
+    body.style.margin = '0 0 10px';
+    a.onclick = async (e) => {
+      e.preventDefault();
+      if (body.style.display === 'none') {
+        if (!body.dataset.loaded) {
+          const full = await api(`/api/stories/${currentStoryId}/chapters/${ch.number}`);
+          body.innerHTML = `
+            ${full.image_path ? `<img src="${full.image_path}" style="width:100%; border-radius:12px; margin:10px 0;">` : ''}
+            <div class="chapter">${full.narration}</div>
+            <div class="meta">Chosen: ${full.choice_made || '(no choice recorded)'}</div>
+          `;
+          body.dataset.loaded = '1';
+        }
+        body.style.display = 'block';
+      } else {
+        body.style.display = 'none';
+      }
+    };
+    row.appendChild(a);
+
+    if (ch.number === latestNumber && !story.draft) {
+      const revBtn = document.createElement('button');
+      revBtn.type = 'button';
+      revBtn.className = 'secondary';
+      revBtn.textContent = 'Revise before kids read it';
+      revBtn.onclick = async () => {
+        revBtn.disabled = true;
+        try {
+          await api(`/api/stories/${currentStoryId}/chapters/${ch.number}/reopen`, {method: 'POST'});
+          await loadStory(currentStoryId);
+        } catch (e) {
+          alert('Could not reopen chapter: ' + e.message);
+          revBtn.disabled = false;
+        }
+      };
+      row.appendChild(revBtn);
+    }
+
+    archiveDiv.appendChild(row);
+    archiveDiv.appendChild(body);
   }
 }
 
@@ -229,6 +318,18 @@ function renderDraftSection(story) {
 }
 
 loadStories();
+
+(function () {
+  var slides = document.querySelectorAll('#hero .slide');
+  if (slides.length < 2) return;
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  var i = 0;
+  setInterval(function () {
+    slides[i].classList.remove('active');
+    i = (i + 1) % slides.length;
+    slides[i].classList.add('active');
+  }, 4000);
+})();
 </script>
 </body>
 </html>

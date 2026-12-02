@@ -25,10 +25,6 @@ def on_startup():
 
 
 @app.get("/")
-def landing_page():
-    return FileResponse(WEB_DIR / "index.html")
-
-
 @app.get("/parent")
 def parent_page():
     return FileResponse(WEB_DIR / "parent.html")
@@ -151,6 +147,15 @@ def publish_draft(story_id: int):
         raise HTTPException(404, "No draft pending for this story")
     store.publish_chapter(story_id, draft["number"])
     return store.get_chapter(story_id, draft["number"])
+
+
+@app.post("/api/stories/{story_id}/chapters/{number}/reopen")
+def reopen_chapter(story_id: int, number: int):
+    try:
+        store.reopen_latest_chapter(story_id, number)
+    except ValueError as e:
+        raise HTTPException(409, str(e)) from e
+    return store.get_chapter(story_id, number)
 
 
 async def _run_generation(messages: list[dict]) -> dict:
