@@ -26,6 +26,12 @@ as a 4th option, the app offers it separately).
 - If the parent gave direction notes for tonight, weave them in naturally; do not just \
 restate them.
 - If this is chapter 1, establish the world and characters from the parent's seed ideas.
+- If this is NOT chapter 1, you will be given the previous chapter's actual ending text. \
+Continue DIRECTLY from that exact moment - same scene, same beat, picking up where it \
+left off. Do not restart the premise, re-establish the setting as if new, or have \
+already-met characters meet again for the first time. If no choice was recorded, resolve \
+the previous chapter's unresolved moment yourself in a natural way rather than opening a \
+new, unrelated scene.
 - Also write a short, vivid visual description of this chapter's single key moment, for
 an image generator to illustrate: concrete appearance of the characters present and the
 setting, what's happening, and the mood. No dialogue, no text/signs/labels to render,
@@ -75,6 +81,7 @@ def build_chapter_prompt(
     story: dict,
     direction_notes: str,
     previous_choice: str | None,
+    previous_narration: str | None = None,
     revision_feedback: str | None = None,
     previous_draft_narration: str | None = None,
 ) -> list[dict]:
@@ -92,8 +99,15 @@ def build_chapter_prompt(
         _seed_block(story),
         f"Current story state (characters, world facts, open threads):\n{json.dumps(state_summary, indent=2)}",
     ]
+    if previous_narration:
+        user_parts.append(f"The previous chapter's actual ending text (continue directly from here):\n{previous_narration}")
     if previous_choice:
         user_parts.append(f"What the child chose/said at the end of the last published chapter: {previous_choice}")
+    elif previous_narration:
+        user_parts.append(
+            "No choice was recorded for the previous chapter - resolve its ending yourself "
+            "in a natural way rather than opening an unrelated scene."
+        )
     if direction_notes:
         user_parts.append(f"Tonight's parent direction notes: {direction_notes}")
 

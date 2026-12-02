@@ -18,6 +18,7 @@ CREATE TABLE IF NOT EXISTS stories (
     thematic_elements TEXT NOT NULL DEFAULT '',
     style_and_tone TEXT NOT NULL DEFAULT '',
     chapter_length TEXT NOT NULL DEFAULT 'medium',  -- 'short' | 'medium' | 'long'
+    seed_characters TEXT NOT NULL DEFAULT '[]',  -- original kickoff cast, for "start over"
     characters TEXT NOT NULL DEFAULT '[]',
     world_facts TEXT NOT NULL DEFAULT '[]',
     open_threads TEXT NOT NULL DEFAULT '[]'
@@ -76,6 +77,7 @@ EXPECTED_COLUMNS = {
         ("thematic_elements", "TEXT NOT NULL DEFAULT ''"),
         ("style_and_tone", "TEXT NOT NULL DEFAULT ''"),
         ("chapter_length", "TEXT NOT NULL DEFAULT 'medium'"),
+        ("seed_characters", "TEXT NOT NULL DEFAULT '[]'"),
         ("characters", "TEXT NOT NULL DEFAULT '[]'"),
         ("world_facts", "TEXT NOT NULL DEFAULT '[]'"),
         ("open_threads", "TEXT NOT NULL DEFAULT '[]'"),
@@ -103,6 +105,13 @@ def _migrate_columns(conn: sqlite3.Connection):
         for name, ddl in columns:
             if name not in existing:
                 conn.execute(f"ALTER TABLE {table} ADD COLUMN {name} {ddl}")
+                if table == "stories" and name == "seed_characters":
+                    # Best effort for stories that already existed: we don't know
+                    # the true original cast anymore, so seed from the current
+                    # (possibly drifted) characters rather than leaving it empty.
+                    conn.execute(
+                        "UPDATE stories SET seed_characters = characters WHERE seed_characters = '[]'"
+                    )
 
 
 def init_db():
@@ -129,12 +138,13 @@ def create_story(
         cur = conn.execute(
             """INSERT INTO stories
                (title, created_at, setting, timeline, starter_ideas, plot_devices,
-                plot_twists, thematic_elements, style_and_tone, chapter_length, characters)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                plot_twists, thematic_elements, style_and_tone, chapter_length,
+                seed_characters, characters)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
             (
                 title, now(), setting, timeline, starter_ideas, plot_devices,
                 plot_twists, thematic_elements, style_and_tone, chapter_length,
-                json.dumps(characters),
+                json.dumps(characters), json.dumps(characters),
             ),
         )
         return cur.lastrowid
@@ -175,10 +185,27 @@ def _story_row_to_dict(row: sqlite3.Row) -> dict:
         "thematic_elements": row["thematic_elements"],
         "style_and_tone": row["style_and_tone"],
         "chapter_length": row["chapter_length"],
+        "seed_characters": json.loads(row["seed_characters"]),
         "characters": json.loads(row["characters"]),
         "world_facts": json.loads(row["world_facts"]),
         "open_threads": json.loads(row["open_threads"]),
     }
+
+
+def restart_story(story_id: int):
+    """Wipe all chapters and reset story state back to the original kickoff cast,
+    with no world facts or open threads yet. Keeps the title and all the seed
+    fields (setting, timeline, starter ideas, etc.) exactly as the parent wrote
+    them - only generated progress is cleared."""
+    story = get_story(story_id)
+    if story is None:
+        raise ValueError("Story not found")
+    with connect() as conn:
+        conn.execute("DELETE FROM chapters WHERE story_id = ?", (story_id,))
+        conn.execute(
+            "UPDATE stories SET characters = ?, world_facts = '[]', open_threads = '[]' WHERE id = ?",
+            (json.dumps(story["seed_characters"]), story_id),
+        )
 
 
 # --------------------------------------------------------------- chapters --
