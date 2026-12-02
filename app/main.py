@@ -24,6 +24,11 @@ def on_startup():
     store.init_db()
 
 
+@app.get("/")
+def landing_page():
+    return FileResponse(WEB_DIR / "index.html")
+
+
 @app.get("/parent")
 def parent_page():
     return FileResponse(WEB_DIR / "parent.html")
