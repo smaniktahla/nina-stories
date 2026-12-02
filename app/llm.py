@@ -19,19 +19,24 @@ async def generate_chapter_json(messages: list[dict]) -> dict:
         # Reasoning models (e.g. Qwen3) spend tokens on a hidden reasoning_content
         # field before the final answer; a chapter + choices + full story state
         # needs real headroom or the final "content" comes back empty.
-        "max_tokens": 4096,
+        "max_tokens": 8192,
     }
-    async with httpx.AsyncClient(timeout=240) as client:
+    async with httpx.AsyncClient(timeout=300) as client:
         resp = await client.post(url, headers=headers, json=payload)
         resp.raise_for_status()
         data = resp.json()
 
-    message = data["choices"][0]["message"]
+    choice = data["choices"][0]
+    message = choice["message"]
     content = message.get("content") or ""
     if not content.strip():
         raise LLMError(
             f"Model returned empty content (reasoning_content present: "
             f"{bool(message.get('reasoning_content'))}). Response: {data}"
+        )
+    if choice.get("finish_reason") == "length":
+        raise LLMError(
+            f"Model hit max_tokens before finishing (truncated). Raw content: {content[:500]}"
         )
     return _parse_json_response(content)
 
