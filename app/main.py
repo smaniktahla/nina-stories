@@ -45,6 +45,7 @@ class CreateStoryRequest(BaseModel):
     plot_twists: str = ""
     thematic_elements: str = ""
     style_and_tone: str = ""
+    chapter_length: str = "medium"
     characters: list[dict] = []
 
 
@@ -53,7 +54,7 @@ def create_story(req: CreateStoryRequest):
     story_id = store.create_story(
         req.title, req.setting, req.timeline, req.starter_ideas,
         req.plot_devices, req.plot_twists, req.thematic_elements, req.style_and_tone,
-        req.characters,
+        req.chapter_length, req.characters,
     )
     return store.get_story(story_id)
 

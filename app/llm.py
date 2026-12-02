@@ -17,9 +17,13 @@ async def generate_chapter_json(messages: list[dict]) -> dict:
         "messages": messages,
         "temperature": 0.9,
         # Reasoning models (e.g. Qwen3) spend tokens on a hidden reasoning_content
-        # field before the final answer; a chapter + choices + full story state
-        # needs real headroom or the final "content" comes back empty.
-        "max_tokens": 8192,
+        # field before the final answer, and that reasoning can alone exceed a
+        # modest budget regardless of prompt instructions. Generation is local/free,
+        # so be generous rather than risk an empty or truncated response.
+        "max_tokens": 16384,
+        # Qwen3's documented way to suppress its chain-of-thought for one turn; a
+        # no-op (ignored as plain text) on models that don't recognize it.
+        "chat_template_kwargs": {"enable_thinking": False},
     }
     async with httpx.AsyncClient(timeout=300) as client:
         resp = await client.post(url, headers=headers, json=payload)
